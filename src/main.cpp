@@ -1,12 +1,9 @@
 #include <windows.h>
-#include <string>
 
 namespace {
 constexpr wchar_t kWindowClass[] = L"AXlooseOverlayWindow";
 constexpr COLORREF kKeyColor = RGB(255, 0, 255);
 
-bool g_visible = true;
-bool g_crosshair = true;
 bool g_panel = true;
 
 void DrawOverlay(HDC dc, const RECT& bounds) {
@@ -18,27 +15,28 @@ void DrawOverlay(HDC dc, const RECT& bounds) {
     SetBkMode(dc, TRANSPARENT);
     SetTextColor(dc, RGB(210, 170, 255));
 
-    if (g_crosshair) {
-        HPEN pen = CreatePen(PS_SOLID, 2, RGB(190, 110, 255));
-        HGDIOBJ oldPen = SelectObject(dc, pen);
-        MoveToEx(dc, cx - 9, cy, nullptr);
-        LineTo(dc, cx - 3, cy);
-        MoveToEx(dc, cx + 3, cy, nullptr);
-        LineTo(dc, cx + 9, cy);
-        MoveToEx(dc, cx, cy - 9, nullptr);
-        LineTo(dc, cx, cy - 3);
-        MoveToEx(dc, cx, cy + 3, nullptr);
-        LineTo(dc, cx, cy + 9);
-        SelectObject(dc, oldPen);
-        DeleteObject(pen);
-    }
+    HPEN pen = CreatePen(PS_SOLID, 2, RGB(190, 110, 255));
+    HGDIOBJ oldPen = SelectObject(dc, pen);
+    MoveToEx(dc, cx - 9, cy, nullptr);
+    LineTo(dc, cx - 3, cy);
+    MoveToEx(dc, cx + 3, cy, nullptr);
+    LineTo(dc, cx + 9, cy);
+    MoveToEx(dc, cx, cy - 9, nullptr);
+    LineTo(dc, cx, cy - 3);
+    MoveToEx(dc, cx, cy + 3, nullptr);
+    LineTo(dc, cx, cy + 9);
+    SelectObject(dc, oldPen);
+    DeleteObject(pen);
 
     if (g_panel) {
         RECT panel{ 18, 18, 245, 82 };
         HBRUSH brush = CreateSolidBrush(RGB(28, 20, 38));
         FillRect(dc, &panel, brush);
         DeleteObject(brush);
-        FrameRect(dc, &panel, CreateSolidBrush(RGB(150, 90, 210)));
+
+        HBRUSH border = CreateSolidBrush(RGB(150, 90, 210));
+        FrameRect(dc, &panel, border);
+        DeleteObject(border);
 
         const wchar_t* title = L"AXLOOSE  |  OVERLAY";
         TextOutW(dc, 30, 29, title, lstrlenW(title));
@@ -55,6 +53,14 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
             InvalidateRect(hwnd, nullptr, TRUE);
         }
         return 0;
+    case WM_ERASEBKGND: {
+        RECT bounds{};
+        GetClientRect(hwnd, &bounds);
+        HBRUSH keyBrush = CreateSolidBrush(kKeyColor);
+        FillRect(reinterpret_cast<HDC>(wParam), &bounds, keyBrush);
+        DeleteObject(keyBrush);
+        return 1;
+    }
     case WM_PAINT: {
         PAINTSTRUCT ps{};
         HDC dc = BeginPaint(hwnd, &ps);
@@ -70,6 +76,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
         return 0;
     case WM_DESTROY:
         UnregisterHotKey(hwnd, 1);
+        UnregisterHotKey(hwnd, 2);
         PostQuitMessage(0);
         return 0;
     default:
@@ -108,7 +115,12 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         return 1;
     }
 
-    SetLayeredWindowAttributes(hwnd, kKeyColor, 0, LWA_COLORKEY);
+    if (!SetLayeredWindowAttributes(hwnd, kKeyColor, 0, LWA_COLORKEY)) {
+        MessageBoxW(nullptr, L"Could not configure overlay transparency.", L"AXloose", MB_ICONERROR);
+        DestroyWindow(hwnd);
+        return 1;
+    }
+
     ShowWindow(hwnd, SW_SHOW);
     UpdateWindow(hwnd);
 
